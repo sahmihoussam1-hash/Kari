@@ -12,51 +12,84 @@
 
 ### Relations et cardinalités
 
-| Relation | Cardinalité | Clé étrangère |
-|---|---|---|
-| client → reservation | 1:N | `reservation.client_id` → `client.id` |
-| vehicule → reservation | 1:N | `reservation.vehicule_id` → `vehicule.id` |
-| reservation → paiement | 1:N | `paiement.reservation_id` → `reservation.id` (`ON DELETE CASCADE`) |
-| vehicule → entretien | 1:N | `entretien.vehicule_id` → `vehicule.id` |
+| Relation | Cardinalité | Clé étrangère | Suppression |
+|---|---|---|---|
+| client → reservation | 1:N | `reservation.client_id` → `client.id` | RESTRICT |
+| vehicule → reservation | 1:N | `reservation.vehicule_id` → `vehicule.id` | RESTRICT |
+| reservation → paiement | 1:N | `paiement.reservation_id` → `reservation.id` | CASCADE |
+| vehicule → entretien | 1:N | `entretien.vehicule_id` → `vehicule.id` | RESTRICT |
 
-*Note sur la relation client ↔ véhicule et table pivot :* le lien entre `client` et `vehicule` est porté par la table `reservation` (qui contient les dates, la caution et le statut). Si une relation plusieurs-à-plusieurs (`N:N`) pure devait s'ajouter (par exemple rattacher plusieurs options/équipements à plusieurs véhicules), elle passerait par une table pivot dédiée.
+Le lien entre `client` et `vehicule` (relation N:N) est porté par la table `reservation`, qui sert de table d'association : elle contient en plus les dates, la caution et le statut.
 
-## 4. Choix de modélisation (au moins 3, justifiés)
+## 4. Choix de modélisation
 
-1. **Choix :** Utiliser des clés primaires techniques (`id`) et des clés étrangères (`client_id`, `vehicule_id`, `reservation_id`) à la place des références papier (`ref_carnet`, `ref`), du téléphone ou de l'immatriculation dans les tables liées. **Pourquoi :** Cela garantit l'intégrité référentielle et évite de dupliquer le numéro de téléphone dans `reservation`.
-2. **Choix :** Ajouter des contraintes `CHECK` sur les montants en centimes, les statuts/modes et `date_fin > date_debut`, et vérifier les chevauchements de dates (`RG-12`) via une requête dédiée. **Pourquoi :** Les règles métier (`prix_jour` entre `20000` et `80000`, `caution` entre `0` et `500000`, `montant > 0`, `cout >= 0`, statuts et modes autorisés) sont contrôlées dès l'insertion, tandis qu'une requête contrôle les chevauchements entre deux lignes de réservation.
-3. **Choix :** Refuser la suppression d'un véhicule référencé (`RG-05`) mais supprimer les paiements liés si une réservation est supprimée (`RG-15`, `ON DELETE CASCADE`). **Pourquoi :** On préserve l'historique des locations d'un véhicule tout en évitant des paiements orphelins sans réservation.
-4. **Choix :** Stocker les montants en centimes entiers (`INT`) et les dates au format `AAAA-MM-JJ` (`DATE`). **Pourquoi :** Cela évite les erreurs d'arrondi et permet des calculs fiables (chiffre d'affaires mensuel, disponibilités, entretiens à venir).
+1. **Clés techniques et clés étrangères.**
+   - *Choix :* chaque table a une clé primaire technique `id`. Les tables liées utilisent `client_id`, `vehicule_id` et `reservation_id`, et non les références papier (`ref_carnet`, `ref`), le téléphone ou l'immatriculation.
+   - *Pourquoi :* cela garantit l'intégrité référentielle et évite de dupliquer le téléphone dans `reservation` (une seule valeur à modifier si le client change de numéro).
+
+2. **Contraintes `CHECK` pour les règles métier.**
+   - *Choix :* les montants, les statuts, les modes de paiement, les formats (téléphone, immatriculation) et `date_fin > date_debut` sont contrôlés par des `CHECK`. Le chevauchement de deux réservations du même véhicule (RG-12) est vérifié par une requête dédiée.
+   - *Pourquoi :* un `CHECK` ne voit qu'une seule ligne. Il bloque donc les valeurs invalides dès l'insertion (`prix_jour` entre 20000 et 80000, `caution` entre 0 et 500000, `montant > 0`, `cout >= 0`). Le chevauchement concerne deux lignes, donc il exige une requête.
+
+3. **Suppressions : historique conservé, paiements nettoyés.**
+   - *Choix :* la suppression d'un véhicule ou d'un client référencé est refusée (RG-05, `RESTRICT`). La suppression d'une réservation supprime ses paiements (RG-15, `ON DELETE CASCADE`).
+   - *Pourquoi :* on garde l'historique des locations et des entretiens, et on évite les paiements orphelins. Le brief impose le `CASCADE` (RG-15). En pratique, on préférerait passer la réservation au statut `annulee` plutôt que la supprimer, afin de ne pas perdre l'historique financier.
+
+4. **Montants en centimes entiers, dates en `AAAA-MM-JJ`.**
+   - *Choix :* les montants sont stockés en `INT` (350,00 DH = 35000) et les dates en `DATE`.
+   - *Pourquoi :* cela évite les erreurs d'arrondi et rend fiables les calculs (chiffre d'affaires mensuel, disponibilités, entretiens à venir).
 
 ## 5. Contraintes d'intégrité
 
-| Table | Contrainte | Type (PK, FK, NOT NULL, UNIQUE, DEFAULT, CHECK) | Règle de gestion |
+| Table | Contrainte | Type | Règle de gestion |
 |---|---|---|---|
-| client | `id`, `nom`, `prenom`, `telephone`, `ville`, `date_permis` | PK, NOT NULL | RG-02 |
-| client | `telephone` | UNIQUE (format `06XXXXXXXX`) | RG-01 |
-| vehicule | `id`, `immatriculation`, `marque`, `modele`, `annee`, `carburant`, `couleur`, `prix_jour`, `kilometrage` | PK, NOT NULL | RG-03, RG-04 |
-| vehicule | `immatriculation` | UNIQUE (format `12345-A-6`) | RG-03 |
+| client | `id` | PK | RG-02 |
+| client | `nom`, `prenom`, `telephone`, `ville`, `date_permis` | NOT NULL | RG-02 |
+| client | `email` | NULL autorisé (facultatif) | RG-02 |
+| client | `telephone` | UNIQUE + CHECK (10 chiffres, commence par `06`) | RG-01 |
+| vehicule | `id` | PK | RG-03 |
+| vehicule | `immatriculation`, `marque`, `modele`, `annee`, `carburant`, `couleur`, `prix_jour`, `kilometrage` | NOT NULL | RG-03, RG-04 |
+| vehicule | `immatriculation` | UNIQUE + CHECK (format `12345-A-6`) | RG-03 |
 | vehicule | `prix_jour` | CHECK (`prix_jour BETWEEN 20000 AND 80000`) | RG-04 |
-| reservation | `id`, `client_id`, `vehicule_id`, `date_debut`, `date_fin`, `prix_jour_applique`, `caution`, `statut`, `date_creation` | PK, FK, NOT NULL | RG-06, RG-08, RG-09, RG-10 |
+| vehicule | `kilometrage` | CHECK (`kilometrage >= 0`) | RG-04 |
+| vehicule | `annee` | CHECK (année plausible, par exemple `BETWEEN 1990 AND 2026`) | RG-03 |
+| reservation | `id` | PK | RG-06 |
+| reservation | `client_id`, `vehicule_id` | FK, NOT NULL (`RESTRICT`) | RG-06, RG-05 |
+| reservation | `date_debut`, `date_fin`, `prix_jour_applique`, `caution`, `statut`, `date_creation` | NOT NULL | RG-06, RG-08, RG-09, RG-10 |
 | reservation | `date_fin` | CHECK (`date_fin > date_debut`) | RG-07 |
 | reservation | `prix_jour_applique` | CHECK (`prix_jour_applique BETWEEN 20000 AND 80000`) | RG-08 |
 | reservation | `caution` | CHECK (`caution BETWEEN 0 AND 500000`) | RG-09 |
 | reservation | `statut` | DEFAULT `'en_attente'`, CHECK (`statut IN ('en_attente','confirmee','en_cours','terminee','annulee')`) | RG-10 |
-| paiement | `id`, `reservation_id`, `date_paiement`, `montant`, `mode` | PK, FK (`ON DELETE CASCADE`), NOT NULL | RG-13, RG-14, RG-15, RG-16 |
+| reservation | pas de chevauchement sur un même véhicule | Requête de vérification avant insertion (non exprimable en `CHECK`) | RG-12 |
+| paiement | `id` | PK | RG-13 |
+| paiement | `reservation_id` | FK, NOT NULL (`ON DELETE CASCADE`) | RG-15 |
+| paiement | `date_paiement`, `montant`, `mode` | NOT NULL | RG-13, RG-14, RG-16 |
 | paiement | `montant` | CHECK (`montant > 0`) | RG-14 |
 | paiement | `mode` | CHECK (`mode IN ('especes','carte','virement')`) | RG-16 |
-| entretien | `id`, `vehicule_id`, `type_entretien`, `date_prevue`, `date_realisee`, `cout` | PK, FK, NOT NULL (`date_realisee` NULL possible) | RG-17, RG-18 |
+| entretien | `id` | PK | RG-17 |
+| entretien | `vehicule_id` | FK, NOT NULL (`RESTRICT`) | RG-05, RG-17 |
+| entretien | `type_entretien`, `date_prevue`, `cout` | NOT NULL | RG-17, RG-18 |
+| entretien | `date_realisee` | NULL autorisé (vide tant que l'entretien n'est pas fait) | RG-17 |
 | entretien | `cout` | CHECK (`cout >= 0`) | RG-18 |
 
-**Suppression d'un véhicule référencé :** Refusée (`RESTRICT` / `NO ACTION`) afin de conserver l'historique des réservations et entretiens liés au véhicule (RG-05).
+**Suppression d'un véhicule ou d'un client référencé :** refusée (`RESTRICT`) pour conserver l'historique des réservations et des entretiens (RG-05).
 
 ## 6. Nettoyage des données brutes
 
-| Fichier | Anomalie repérée | Décision (corrigée / écartée) | Justification |
+Chaque anomalie a sa propre ligne et une décision tranchée.
+
+| Fichier | Anomalie repérée | Décision | Justification |
 |---|---|---|---|
-| `clients_brut.csv` | Colonnes `ref_carnet`, `source`, `remarque` | Écartée | Colonnes hors entité `client` ; le cas `jamais loue` se déduit par requête `LEFT JOIN` |
-| `clients_brut.csv` | Ligne `C03b` (`Mehdi Ouazzani`, doublon de `C03`, téléphone `#########`) | Écartée | Doublon probable et téléphone invalide bloquant l'unicité (`RG-01`) |
-| `reservations_brut.csv` | Colonne `telephone_client` | Écartée | Redondante avec `client_id` ; évite les incohérences en cas de changement de numéro |
-| `reservations_brut.csv` | Colonne `note` (`R023` doublon `R014`, `R025` `12/11/2026` > `09/11/2026`, `R005` sans caution) | Écartée de la table, anomalies documentées | Texte libre non modélisé ; anomalies (`R023`, `R025`) à vérifier/corriger |
-| `paiements_brut.csv` | Ligne `P18` (`400 DH`) et dates en `JJ/MM/AAAA` | Corrigée | Converti en `40000` centimes et dates normalisées en `AAAA-MM-JJ` |
-| `entretiens_brut.csv` | Colonne `detail` et ligne `E10` (`assurance`, coût `0`) | Écartée | `detail` est du texte libre ; une assurance n'est pas un entretien mécanique (`RG-17`) |
+| `clients_brut.csv` | Colonnes `ref_carnet`, `source`, `remarque` | Écartée | Hors entité `client`. Le cas « jamais loué » se déduit par un `LEFT JOIN`. |
+| `clients_brut.csv` | Ligne `C03b` (Mehdi Ouazzani) : doublon de `C03`, téléphone `#########` | Écartée | Doublon, et téléphone invalide qui violerait le format et l'unicité (RG-01). |
+| `vehicules_brut.csv` | **À COMPLÉTER** : indiquer les anomalies trouvées (immatriculation mal formatée, prix hors de 20000–80000, doublon), ou écrire « aucune anomalie » | À préciser | Vérifier chaque ligne avant de conclure. |
+| `reservations_brut.csv` | Colonne `telephone_client` | Écartée | Redondante avec `client_id` ; évite les incohérences si le numéro change. |
+| `reservations_brut.csv` | Colonne `note` (texte libre) | Écartée | Non modélisée dans les entités du cahier des charges. |
+| `reservations_brut.csv` | `R023` : doublon de `R014` | Écartée | Même réservation saisie deux fois ; la garder créerait un doublon. |
+| `reservations_brut.csv` | `R025` : date de début (12/11/2026) postérieure à la date de fin (09/11/2026) | Écartée | La bonne date est inconnue et le `CHECK` (RG-07) rejetterait la ligne. On ne devine pas une date. |
+| `reservations_brut.csv` | `R005` : caution absente | Corrigée (`caution = 0`) | `caution` est `NOT NULL` et `0` est autorisé (RG-09). À signaler à Hassan. |
+| `reservations_brut.csv` | Dates en `JJ/MM/AAAA` (si présentes) | Corrigée | Converties en `AAAA-MM-JJ`. |
+| `paiements_brut.csv` | Ligne `P18` : montant `400 DH` | Corrigée | Converti en `40000` centimes. |
+| `paiements_brut.csv` | Dates en `JJ/MM/AAAA` | Corrigée | Converties en `AAAA-MM-JJ`. |
+| `entretiens_brut.csv` | Colonne `detail` | Écartée | Texte libre, non modélisé. |
+| `entretiens_brut.csv` | Ligne `E10` (`assurance`, coût `0`) | Écartée | Une assurance n'est pas un entretien mécanique (RG-17). |
