@@ -6,7 +6,9 @@
 |---|---|---|
 | client | `id` (INT), `nom` (VARCHAR), `prenom` (VARCHAR), `telephone` (VARCHAR, UNIQUE), `email` (VARCHAR, NULL), `ville` (VARCHAR), `date_permis` (DATE) | `id` |
 | vehicule | `id` (INT), `immatriculation` (VARCHAR, UNIQUE), `marque` (VARCHAR), `modele` (VARCHAR), `annee` (INT), `carburant` (VARCHAR), `couleur` (VARCHAR), `prix_jour` (INT), `kilometrage` (INT) | `id` |
-| reservation | `id` (INT), `client_id` (INT, FK), `vehicule_id` (INT, FK), `date_debut` (DATE), `date_fin` (DATE), `prix_jour_applique` (INT), `caution` (INT), `statut` (VARCHAR), `date_creation` (DATE) | `id` |
+| reservation
+
+ | `id` (INT), `client_id` (INT, FK), `vehicule_id` (INT, FK), `date_debut` (DATE), `date_fin` (DATE), `prix_jour_applique` (INT), `caution` (INT), `statut` (VARCHAR), `date_creation` (DATE) | `id` |
 | paiement | `id` (INT), `reservation_id` (INT, FK), `date_paiement` (DATE), `montant` (INT), `mode` (VARCHAR) | `id` |
 | entretien | `id` (INT), `vehicule_id` (INT, FK), `type_entretien` (VARCHAR), `date_prevue` (DATE), `date_realisee` (DATE, NULL), `cout` (INT) | `id` |
 
@@ -82,7 +84,8 @@ Chaque anomalie a sa propre ligne et une décision tranchée.
 |---|---|---|---|
 | `clients_brut.csv` | Colonnes `ref_carnet`, `source`, `remarque` | Écartée | Hors entité `client`. Le cas « jamais loué » se déduit par un `LEFT JOIN`. |
 | `clients_brut.csv` | Ligne `C03b` (Mehdi Ouazzani) : doublon de `C03`, téléphone `#########` | Écartée | Doublon, et téléphone invalide qui violerait le format et l'unicité (RG-01). |
-| `vehicules_brut.csv` | **À COMPLÉTER** : indiquer les anomalies trouvées (immatriculation mal formatée, prix hors de 20000–80000, doublon), ou écrire « aucune anomalie » | À préciser | Vérifier chaque ligne avant de conclure. |
+ | `vehicules_brut.csv` | Aucune anomalie de données : 6 véhicules, immatriculations toutes au format `12345-A-6` et uniques, prix entre 25000 et 60000 (dans l'intervalle 20000 à 80000), années et kilométrages cohérents | Aucune action | Les valeurs respectent déjà les contraintes de la section 5. |
+| `vehicules_brut.csv` | Colonne `prix_jour_centimes` | Renommée `prix_jour` | Même donnée, déjà en centimes ; le nom est aligné sur l'entité `vehicule`. | : indiquer les anomalies trouvées (immatriculation mal formatée, prix hors de 20000–80000, doublon), ou écrire « aucune anomalie » | À préciser | Vérifier chaque ligne avant de conclure. |
 | `reservations_brut.csv` | Colonne `telephone_client` | Écartée | Redondante avec `client_id` ; évite les incohérences si le numéro change. |
 | `reservations_brut.csv` | Colonne `note` (texte libre) | Écartée | Non modélisée dans les entités du cahier des charges. |
 | `reservations_brut.csv` | `R023` : doublon de `R014` | Écartée | Même réservation saisie deux fois ; la garder créerait un doublon. |
