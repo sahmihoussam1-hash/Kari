@@ -16,3 +16,13 @@ JOIN client c   ON r.client_id = c.id
 JOIN vehicule v ON r.vehicule_id = v.id
 WHERE c.id = 1
 ORDER BY r.date_debut;
+-- Q3 : chiffre d'affaires par mois (reservations confirmes, en cours ou terminees)
+-- jours loues = date_fin - date_debut ; montants en centimes
+SELECT strftime('%Y-%m', date_debut) AS mois,
+COUNT(*) AS nb_reservations,
+   CAST(SUM((julianday(date_fin) - julianday(date_debut)) * prix_jour_applique) AS INTEGER) AS chiffre_affaires_centimes,
+       CAST(SUM((julianday(date_fin) - julianday(date_debut)) * prix_jour_applique) AS INTEGER) / 100.0 AS chiffre_affaires_dh 
+FROM reservation 
+WHERE statut IN ('confirmee', 'en_cours', 'terminee')
+GROUP BY mois
+ORDER BY mois;
