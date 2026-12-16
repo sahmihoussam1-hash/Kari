@@ -26,3 +26,8 @@ FROM reservation
 WHERE statut IN ('confirmee', 'en_cours', 'terminee')
 GROUP BY mois
 ORDER BY mois;
+-- Q4 : clients qui n'ont jamais reserve
+SELECT c.id, c.nom, c.prenom, c.telephone
+FROM client c
+LEFT JOIN reservation r ON r.client_id = c.id
+WHERE r.id IS NULL;
