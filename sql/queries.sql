@@ -31,3 +31,9 @@ SELECT c.id, c.nom, c.prenom, c.telephone
 FROM client c
 LEFT JOIN reservation r ON r.client_id = c.id
 WHERE r.id IS NULL;
+
+-- Q5 : vehicules dont le prix_jour depasse la moyenne
+SELECT id, immatriculation, marque, modele, prix_jour
+FROM vehicule
+WHERE prix_jour > (SELECT AVG(prix_jour) FROM vehicule)
+ORDER BY prix_jour DESC;
