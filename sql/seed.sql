@@ -81,5 +81,5 @@ INSERT INTO entretien (vehicule_id, type_entretien, date_prevue, date_realisee, 
 (3, 'controle technique',    '2026-12-28', NULL,          30000),
 (4, 'courroie distribution', '2027-01-08', NULL,         250000),
 (1, 'vidange',               '2027-01-02', NULL,          45000),
-(6, 'revision',              '2027-03-15', NULL,         120000),
-(5, 'assurance',             '2027-01-01', NULL,              0);
+(6, 'revision',              '2027-03-15', NULL,         120000);
+            
