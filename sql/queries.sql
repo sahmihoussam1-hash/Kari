@@ -7,3 +7,12 @@ FROM reservation
 WHERE statut IN ('en_attente', 'confirmee', 'en_cours')
   AND date('now') BETWEEN date_debut AND date_fin
 );
+
+-- Q2 : reservations d'un client (ici le client 1), avec modele et immatriculation
+SELECT c.nom, c.prenom, r.id AS reservation, v.modele, v.immatriculation,
+       r.date_debut, r.date_fin, r.statut
+FROM reservation r
+JOIN client c   ON r.client_id = c.id
+JOIN vehicule v ON r.vehicule_id = v.id
+WHERE c.id = 1
+ORDER BY r.date_debut;
