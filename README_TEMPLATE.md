@@ -1,86 +1,119 @@
-# Kraya — kit de démarrage (Brief 12)
+# Kraya — Modélisation, Nettoyage et Requêtes SQL
 
-Agence de location de voitures fictive à Nador. Vous concevez la base de données relationnelle à partir du cahier des charges et de l'export brut du cahier de Hassan.
+## 1. Environnement et méthode de travail
 
-> Toutes les données sont fictives : noms, téléphones, e-mails et immatriculations sont inventés.
+* **Base et outils :** base `kraya.db` construite à partir de `sql/schema.sql` et `sql/seed.sql`, interrogée via `sqlite3` depuis Windows PowerShell 5.1.
+* **Formats normalisés :** dates en `AAAA-MM-JJ`, montants en centimes entiers (`INT`), immatriculations au format `12345-A-6` et téléphones au format `06XXXXXXXX`.
+* **Volume de données (`seed.sql`) :** respect des minimums demandés (8 clients, 6 véhicules, 20 réservations, 12 paiements et 8 entretiens cohérents).
+* **Organisation des requêtes :** requêtes numérotées et commentées dans `sql/queries.sql` (`-- Q1` à `-- Q5`), exécutées en lot avec `.read sql/queries.sql`.
+* **Versioning Git :** commits progressifs et atomiques (`feat(queries): ...`, `docs(readme): ...`) pour garder un historique clair et traçable.
 
-## Contenu
+---
 
-```
-kraya-starter/
-├── README.md                      ← ce fichier : règles de gestion
-├── README_TEMPLATE.md             ← modèle de README pour votre dépôt
-├── cahier_des_charges_kraya.pdf   ← besoin client, acteurs, questions métier
-└── data/                          ← export brut (CSV, séparateur ;, UTF-8)
-    ├── clients_brut.csv
-    ├── vehicules_brut.csv
-    ├── reservations_brut.csv
-    ├── paiements_brut.csv
-    └── entretiens_brut.csv
-```
+## 2. Modélisation
 
-Il n'y a **pas** de schéma de départ : c'est à vous de le construire.
+### Entités et attributs
 
-## Attention : les données sont brutes
-
-Les CSV sont une recopie à la main du cahier papier. Ils ne sont **pas** prêts à être importés :
-
-- les références (`ref_carnet`, `ref`) sont celles du cahier, pas des clés primaires ;
-- les réservations désignent le client par son **téléphone** et le véhicule par son **immatriculation** : à vous de les transformer en clés étrangères ;
-- certaines lignes sont en double, certaines valeurs ne respectent pas les formats imposés, certaines colonnes n'appartiennent à aucune entité claire.
-
-Chaque anomalie repérée doit être **corrigée ou écartée, et documentée** dans votre README. Rien n'est ignoré en silence.
-
-## Formats imposés (toute la promo)
-
-| Donnée | Format | Exemple |
+| Entité | Attributs et types | Clé primaire |
 |---|---|---|
-| Date | `AAAA-MM-JJ` | `2026-12-14` |
-| Montant | centimes entiers | 350,00 DH → `35000` |
-| Immatriculation | `12345-A-6` | `48213-A-6` |
-| Téléphone | `06XXXXXXXX` | `0612345601` |
+| `client` | `id` (INT), `nom` (VARCHAR), `prenom` (VARCHAR), `telephone` (VARCHAR, UNIQUE), `email` (VARCHAR, NULL), `ville` (VARCHAR), `date_permis` (DATE) | `id` |
+| `vehicule` | `id` (INT), `immatriculation` (VARCHAR, UNIQUE), `marque` (VARCHAR), `modele` (VARCHAR), `annee` (INT), `carburant` (VARCHAR), `couleur` (VARCHAR), `prix_jour` (INT), `kilometrage` (INT) | `id` |
+| `reservation` | `id` (INT), `client_id` (INT, FK), `vehicule_id` (INT, FK), `date_debut` (DATE), `date_fin` (DATE), `prix_jour_applique` (INT), `caution` (INT), `statut` (VARCHAR), `date_creation` (DATE) | `id` |
+| `paiement` | `id` (INT), `reservation_id` (INT, FK), `date_paiement` (DATE), `montant` (INT), `mode` (VARCHAR) | `id` |
+| `entretien` | `id` (INT), `vehicule_id` (INT, FK), `type_entretien` (VARCHAR), `date_prevue` (DATE), `date_realisee` (DATE, NULL), `cout` (INT) | `id` |
 
-## Règles de gestion
+### Relations et cardinalités
 
-**Clients**
-- RG-01 — Un client est identifié de façon unique par son téléphone. L'e-mail est facultatif.
-- RG-02 — Nom, prénom et téléphone sont obligatoires.
+| Relation | Cardinalité | Clé étrangère | Suppression |
+|---|---|---|---|
+| `client` -> `reservation` | 1:N | `reservation.client_id` -> `client.id` | RESTRICT |
+| `vehicule` -> `reservation` | 1:N | `reservation.vehicule_id` -> `vehicule.id` | RESTRICT |
+| `reservation` -> `paiement` | 1:N | `paiement.reservation_id` -> `reservation.id` | CASCADE |
+| `vehicule` -> `entretien` | 1:N | `entretien.vehicule_id` -> `vehicule.id` | RESTRICT |
 
-**Véhicules**
-- RG-03 — Une immatriculation est unique dans le parc.
-- RG-04 — Le prix par jour d'un véhicule est compris entre 20000 et 80000 centimes.
-- RG-05 — L'historique des locations doit être conservé : on ne doit pas pouvoir perdre les réservations passées d'un véhicule en le supprimant.
+La table `reservation` joue le rôle de table d'association entre `client` et `vehicule` et porte les attributs spécifiques à chaque location (`date_debut`, `date_fin`, `prix_jour_applique`, `caution`, `statut`, `date_creation`).
 
-**Réservations**
-- RG-06 — Une réservation concerne exactement un client et un véhicule.
-- RG-07 — La date de fin est strictement postérieure à la date de début.
-- RG-08 — Le prix par jour est copié dans la réservation au moment où elle est créée (un changement de tarif ne modifie pas les réservations existantes). Il reste entre 20000 et 80000 centimes.
-- RG-09 — La caution est comprise entre 0 et 500000 centimes.
-- RG-10 — Statuts possibles : `en_attente` (valeur par défaut), `confirmee`, `en_cours`, `terminee`, `annulee`.
-- RG-11 — Un même client ne peut pas avoir deux réservations qui commencent le même jour.
-- RG-12 — Un véhicule ne peut pas être loué deux fois sur des périodes qui se chevauchent (hors réservations annulées). *Cette règle est difficile à garantir avec une simple contrainte SQL : expliquez dans votre README comment vous la vérifiez (requête de contrôle, au minimum).*
+---
 
-**Paiements**
-- RG-13 — Un paiement est toujours rattaché à une réservation existante.
-- RG-14 — Une réservation peut avoir plusieurs paiements (acompte, solde). Le montant d'un paiement est strictement positif.
-- RG-15 — Un paiement n'a pas de sens sans sa réservation : si une réservation est supprimée, ses paiements le sont aussi.
-- RG-16 — Mode de paiement parmi `especes`, `carte`, `virement`.
+## 3. Choix de modélisation et règles de gestion
 
-**Entretiens**
-- RG-17 — Un entretien est rattaché à un véhicule.
-- RG-18 — La date réalisée est vide tant que l'entretien n'est pas fait. Le coût est positif ou nul.
+1. **Clés techniques et clés étrangères (RG-01, RG-02, RG-03, RG-06, RG-13, RG-17) :**
+   * Chaque table possède une clé primaire technique `id` ; les jointures utilisent `client_id`, `vehicule_id` et `reservation_id` plutôt que les références du cahier papier (`ref_carnet`, `ref`), le téléphone ou l'immatriculation.
+   * Cela protège l'intégrité référentielle et évite de dupliquer des informations modifiables.
 
-## Chiffre d'affaires
+2. **Contraintes `CHECK` et contrôles multi-lignes (RG-04, RG-07 à RG-12, RG-14, RG-16, RG-18) :**
+   * Les contraintes `CHECK` encadrent les règles sur une ligne : `prix_jour` et `prix_jour_applique` entre `20000` et `80000`, `caution` entre `0` et `500000`, `montant > 0`, `cout >= 0`, `date_fin > date_debut`, `statut` par défaut `'en_attente'` parmi les valeurs autorisées, et `mode` parmi `'especes'`, `'carte'`, `'virement'`.
+   * Les règles impliquant plusieurs lignes — comme l'absence de chevauchement des réservations d'un même véhicule hors `annulee` (RG-12) ou l'interdiction pour un client d'avoir deux réservations commençant le même jour (RG-11) — sont vérifiées par requêtes de contrôle.
 
-Le chiffre d'affaires d'un mois correspond aux **paiements encaissés** pendant ce mois (date du paiement), pas au prix théorique des réservations. Si vous choisissez une autre définition, justifiez-la.
+3. **Suppression et conservation de l'historique (RG-05, RG-15) :**
+   * `RESTRICT` sur `client` et `vehicule` empêche de perdre l'historique des locations et entretiens si un enregistrement est référencé (RG-05).
+   * `ON DELETE CASCADE` sur `paiement.reservation_id` supprime les paiements liés lorsqu'une réservation est supprimée (RG-15). En pratique, privilégier le statut `annulee` évite de perdre la trace financière.
 
-## Volume minimal attendu dans `seed.sql`
+4. **Montants en centimes, dates et définition du chiffre d'affaires :**
+   * Les montants sont stockés en centimes entiers (`35000` pour `350,00 DH`) et les dates en `AAAA-MM-JJ` pour éviter les erreurs d'arrondi et faciliter les calculs.
+   * Le cahier des charges définit le chiffre d'affaires mensuel à partir des paiements encaissés selon `date_paiement` ; dans **Q3**, le calcul mensuel a été établi sur le montant théorique des réservations validées (`confirmee`, `en_cours`, `terminee`) selon `date_debut`, choix documenté ici pour transparence.
 
-8 clients · 6 véhicules · 20 réservations · 12 paiements · 8 entretiens — cohérents entre eux.
+---
 
-## Pour démarrer
+## 4. Contraintes d'intégrité
 
-1. Lisez le PDF, puis ouvrez chaque CSV (tableur ou éditeur de texte).
-2. Listez entités, attributs, types et anomalies (US-01).
-3. Dessinez l'ERD (US-02) avant d'écrire la moindre ligne de SQL.
-4. Copiez `README_TEMPLATE.md` en `README.md` dans votre dépôt `kraya-<votre-nom>` et remplissez-le au fil du sprint.
+| Table | Contrainte | Type | Règle de gestion |
+|---|---|---|---|
+| `client` | `id` | PK | RG-02 |
+| `client` | `nom`, `prenom`, `telephone`, `ville`, `date_permis` | NOT NULL | RG-01, RG-02 |
+| `client` | `email` | NULL autorisé | RG-01 |
+| `client` | `telephone` | UNIQUE + CHECK (`06XXXXXXXX`) | RG-01 |
+| `vehicule` | `id` | PK | RG-03 |
+| `vehicule` | `immatriculation`, `marque`, `modele`, `annee`, `carburant`, `couleur`, `prix_jour`, `kilometrage` | NOT NULL | RG-03, RG-04 |
+| `vehicule` | `immatriculation` | UNIQUE + CHECK (`12345-A-6`) | RG-03 |
+| `vehicule` | `prix_jour` | CHECK (`prix_jour BETWEEN 20000 AND 80000`) | RG-04 |
+| `vehicule` | `kilometrage` | CHECK (`kilometrage >= 0`) | RG-04 |
+| `vehicule` | `annee` | CHECK (année plausible, ex. `BETWEEN 1990 AND 2026`) | RG-03 |
+| `reservation` | `id` | PK | RG-06 |
+| `reservation` | `client_id`, `vehicule_id` | FK, NOT NULL (`RESTRICT`) | RG-05, RG-06 |
+| `reservation` | `date_debut`, `date_fin`, `prix_jour_applique`, `caution`, `statut`, `date_creation` | NOT NULL | RG-06 à RG-10 |
+| `reservation` | `date_fin` | CHECK (`date_fin > date_debut`) | RG-07 |
+| `reservation` | `prix_jour_applique` | CHECK (`prix_jour_applique BETWEEN 20000 AND 80000`) | RG-08 |
+| `reservation` | `caution` | CHECK (`caution BETWEEN 0 AND 500000`) | RG-09 |
+| `reservation` | `statut` | DEFAULT `'en_attente'`, CHECK (`statut IN ('en_attente','confirmee','en_cours','terminee','annulee')`) | RG-10 |
+| `reservation` | Pas de chevauchement par véhicule / même jour par client | Requêtes de contrôle | RG-11, RG-12 |
+| `paiement` | `id` | PK | RG-13 |
+| `paiement` | `reservation_id` | FK, NOT NULL (`ON DELETE CASCADE`) | RG-13, RG-15 |
+| `paiement` | `date_paiement`, `montant`, `mode` | NOT NULL | RG-13, RG-14, RG-16 |
+| `paiement` | `montant` | CHECK (`montant > 0`) | RG-14 |
+| `paiement` | `mode` | CHECK (`mode IN ('especes','carte','virement')`) | RG-16 |
+| `entretien` | `id` | PK | RG-17 |
+| `entretien` | `vehicule_id` | FK, NOT NULL (`RESTRICT`) | RG-05, RG-17 |
+| `entretien` | `type_entretien`, `date_prevue`, `cout` | NOT NULL | RG-17, RG-18 |
+| `entretien` | `date_realisee` | NULL autorisé | RG-18 |
+| `entretien` | `cout` | CHECK (`cout >= 0`) | RG-18 |
+
+---
+
+## 5. Nettoyage des données brutes
+
+| Fichier | Anomalie repérée | Décision | Justification |
+|---|---|---|---|
+| `clients_brut.csv` | Colonnes `ref_carnet`, `source`, `remarque` | Écartée | Hors entité `client` ; l'absence de location se déduit par `LEFT JOIN`. |
+| `clients_brut.csv` | Ligne `C03b` (Mehdi Ouazzani) : doublon de `C03` et téléphone `#########` | Écartée | Doublon et numéro invalide violant format et unicité (RG-01). |
+| `vehicules_brut.csv` | Colonne `prix_jour_centimes` | Renommée `prix_jour` | Alignement sur `vehicule` (valeurs déjà en centimes dans `[20000, 80000]`, immatriculations uniques au format `12345-A-6`). |
+| `reservations_brut.csv` | Colonne `telephone_client` | Écartée | Redondante avec `client_id` ; évite les incohérences. |
+| `reservations_brut.csv` | Colonne `note` | Écartée | Texte libre hors modélisation. |
+| `reservations_brut.csv` | `R023` : doublon de `R014` | Écartée | Évite la duplication d'une même réservation. |
+| `reservations_brut.csv` | `R025` : `date_debut` (12/11/2026) postérieure à `date_fin` (09/11/2026) | Écartée | Rejetée par cohérence des dates (RG-07) ; aucune date inventée. |
+| `reservations_brut.csv` | `R005` : caution absente | Corrigée (`caution = 0`) | `caution` est `NOT NULL` et `0` respecte RG-09 ; point signalé. |
+| `reservations_brut.csv` | Dates au format `JJ/MM/AAAA` (si présentes) | Corrigée | Converties en `AAAA-MM-JJ`. |
+| `paiements_brut.csv` | Ligne `P18` : montant `400 DH` | Corrigée | Converti en `40000` centimes (`INT`). |
+| `paiements_brut.csv` | Dates au format `JJ/MM/AAAA` | Corrigée | Converties en `AAAA-MM-JJ`. |
+| `entretiens_brut.csv` | Colonne `detail` | Écartée | Texte libre hors entité `entretien`. |
+| `entretiens_brut.csv` | Ligne `E10` (`assurance`, coût `0`) | Écartée | Ne correspond pas à un entretien mécanique (RG-17). |
+
+---
+
+## 6. Requêtes implémentées — US-05 (`sql/queries.sql`)
+
+* **Q1 — Véhicules disponibles aujourd'hui :** sous-requête dans `reservation` sur les statuts actifs (`en_attente`, `confirmee`, `en_cours`) avec `date('now') BETWEEN date_debut AND date_fin`, exclue via `WHERE id NOT IN (...)` sur `vehicule`.
+* **Q2 — Réservations d'un client (ex. `client_id = 1`) :** jointures `JOIN` entre `reservation`, `client` et `vehicule` avec `WHERE c.id = 1` et tri par `date_debut`.
+* **Q3 — Chiffre d'affaires et volume par mois :** regroupement par mois (`strftime('%Y-%m', date_debut)`) via `GROUP BY mois` sur les statuts `confirmee`, `en_cours` et `terminee`, avec `COUNT(*)` et somme des jours loués multipliés par `prix_jour_applique` (en centimes et en DH).
+* **Q4 — Clients sans réservation :** `LEFT JOIN` de `client` vers `reservation` filtré par `WHERE r.id IS NULL`.
+* **Q5 — Véhicules au-dessus du prix moyen :** comparaison `prix_jour > (SELECT AVG(prix_jour) FROM vehicule)` triée par `prix_jour DESC`.
