@@ -117,3 +117,27 @@ La table `reservation` joue le rôle de table d'association entre `client` et `v
 * **Q3 — Chiffre d'affaires et volume par mois :** regroupement par mois (`strftime('%Y-%m', date_debut)`) via `GROUP BY mois` sur les statuts `confirmee`, `en_cours` et `terminee`, avec `COUNT(*)` et somme des jours loués multipliés par `prix_jour_applique` (en centimes et en DH).
 * **Q4 — Clients sans réservation :** `LEFT JOIN` de `client` vers `reservation` filtré par `WHERE r.id IS NULL`.
 * **Q5 — Véhicules au-dessus du prix moyen :** comparaison `prix_jour > (SELECT AVG(prix_jour) FROM vehicule)` triée par `prix_jour DESC`.
+- **Q6 — Nombre de réservations par statut :** regroupement par `statut` avec `COUNT(*)` trié par volume décroissant (`ORDER BY nb_reservations DESC`).
+- **Q7 — Clients avec plus de 2 réservations :** jointure `JOIN` entre `client` et `reservation`, regroupement par client avec `HAVING COUNT(r.id) > 2` et tri décroissant.
+- **Q8 — Montant encaissé par véhicule (en centimes et en DH) :** `LEFT JOIN` de `vehicule` vers `reservation` et `paiement`, somme sécurisée par `COALESCE(SUM(p.montant), 0)` en centimes et division par `100.0` pour le montant en DH.
+- **Q9 — Entretiens prévus dans les 30 prochains jours (non réalisés) :** jointure `entretien` et `vehicule` filtrée sur `date_realisee IS NULL` et `date_prevue BETWEEN date('now') AND date('now', '+30 days')`, triée par `date_prevue`.
+- **Q10 — Top 3 des véhicules les plus loués (hors annulées) :** jointure `vehicule` et `reservation` avec `WHERE r.statut <> 'annulee'`, comptage `COUNT(r.id)` trié par `nb_locations DESC` (puis `v.id`) et limité à `3` (`LIMIT 3`).
+
+---
+
+## 7. Structure du dépôt
+
+```text
+kraya-starter/
+├── README.md                      ← documentation complète du projet
+├── data/                          ← fichiers CSV bruts d'origine
+│   ├── clients_brut.csv
+│   ├── vehicules_brut.csv
+│   ├── reservations_brut.csv
+│   ├── paiements_brut.csv
+│   └── entretiens_brut.csv
+├── sql/
+│   ├── schema.sql                 ← création des tables et contraintes d'intégrité
+│   ├── seed.sql                   ← insertion des données nettoyées
+│   └── queries.sql                ← requêtes d'analyse et de vérification
+└── kraya.db                       ← base de données SQLite locale (fichier binaire)
