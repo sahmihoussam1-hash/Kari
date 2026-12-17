@@ -69,3 +69,12 @@ JOIN vehicule v ON v.id = e.vehicule_id
 WHERE e.date_realisee IS NULL
   AND e.date_prevue BETWEEN date('now') AND date('now', '+30 days')
 ORDER BY e.date_prevue;
+
+-- Q10 : les 3 vehicules les plus loues (reservations non annulees)
+SELECT v.id, v.immatriculation, v.marque, v.modele, COUNT(r.id) AS nb_locations
+FROM vehicule v
+JOIN reservation r ON r.vehicule_id = v.id
+WHERE r.statut <> 'annulee'
+GROUP BY v.id, v.immatriculation, v.marque, v.modele
+ORDER BY nb_locations DESC, v.id
+LIMIT 3;
