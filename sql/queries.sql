@@ -51,3 +51,13 @@ JOIN reservation r ON r.client_id = c.id
 GROUP BY c.id, c.nom, c.prenom
 HAVING COUNT(r.id) > 2
 ORDER BY nb_reservations DESC;
+
+-- Q8 : montant encaisse par vehicule (en centimes et en DH)
+SELECT v.id, v.immatriculation, v.marque, v.modele,
+       COALESCE(SUM(p.montant), 0) AS encaisse_centimes,
+       COALESCE(SUM(p.montant), 0) / 100.0 AS encaisse_dh
+FROM vehicule v
+LEFT JOIN reservation r ON r.vehicule_id = v.id
+LEFT JOIN paiement p    ON p.reservation_id = r.id
+GROUP BY v.id, v.immatriculation, v.marque, v.modele
+ORDER BY encaisse_centimes DESC;
