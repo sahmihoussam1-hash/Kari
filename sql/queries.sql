@@ -37,3 +37,17 @@ SELECT id, immatriculation, marque, modele, prix_jour
 FROM vehicule
 WHERE prix_jour > (SELECT AVG(prix_jour) FROM vehicule)
 ORDER BY prix_jour DESC;
+
+-- Q6 : nombre de reservations par statut
+SELECT statut, COUNT(*) AS nb_reservations
+FROM reservation
+GROUP BY statut
+ORDER BY nb_reservations DESC;
+
+-- Q7 : clients avec plus de 2 reservations
+SELECT c.id, c.nom, c.prenom, COUNT(r.id) AS nb_reservations
+FROM client c
+JOIN reservation r ON r.client_id = c.id
+GROUP BY c.id, c.nom, c.prenom
+HAVING COUNT(r.id) > 2
+ORDER BY nb_reservations DESC;
