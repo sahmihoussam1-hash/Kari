@@ -61,3 +61,11 @@ LEFT JOIN reservation r ON r.vehicule_id = v.id
 LEFT JOIN paiement p    ON p.reservation_id = r.id
 GROUP BY v.id, v.immatriculation, v.marque, v.modele
 ORDER BY encaisse_centimes DESC;
+
+-- Q9 : entretiens prevus dans les 30 prochains jours (non realises)
+SELECT e.id, v.immatriculation, v.modele, e.type_entretien, e.date_prevue
+FROM entretien e
+JOIN vehicule v ON v.id = e.vehicule_id
+WHERE e.date_realisee IS NULL
+  AND e.date_prevue BETWEEN date('now') AND date('now', '+30 days')
+ORDER BY e.date_prevue;
